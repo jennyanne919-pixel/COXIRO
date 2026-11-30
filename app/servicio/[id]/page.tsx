@@ -450,7 +450,7 @@ export default async function ServicioPage({
                       <a href="/terminos" target="_blank" className="underline">
                         Términos y Condiciones
                       </a>
-                      {" "}y confirmo que soy mayor de edad.
+                      {" "}y confirmo que soy mayor de edad o que compro con la autorización de mis padres o de mi representante legal.
                     </span>
                   </label>
                   <label className="flex items-start gap-2 text-xs text-cx-texto-2 leading-snug">
