@@ -60,6 +60,7 @@ export default function Calculadora() {
             <p className="text-[#C9D6EA] mt-5">
               que son <strong className="text-white">{eur(anio)} €</strong> extras al año en tu bolsillo.
             </p>
+            <p className="text-white font-semibold mt-3">Y con toda la infraestructura cubierta, sin costes ocultos ni cuota mensual.</p>
             <Link
               href="/registro?role=provider"
               className="inline-block mt-8 rounded-full bg-cx-celeste text-cx-noche font-semibold px-7 py-3.5 hover:brightness-110 transition"

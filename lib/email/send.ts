@@ -5,6 +5,7 @@ import CreatePasswordEmail from "@/components/emails/CreatePasswordEmail";
 import RecoverPasswordEmail from "@/components/emails/RecoverPasswordEmail";
 import SubscriptionCancelledEmail from "@/components/emails/SubscriptionCancelledEmail";
 import LiveSessionEmail from "@/components/emails/LiveSessionEmail";
+import CitaEmail, { tituloCita, type CitaVariante } from "@/components/emails/CitaEmail";
 import LessonCommentEmail from "@/components/emails/LessonCommentEmail";
 import PurchaseConfirmationEmail from "@/components/emails/PurchaseConfirmationEmail";
 import ClaimEmail from "@/components/emails/ClaimEmail";
@@ -298,5 +299,36 @@ export async function sendInternalClaim(d: DatosReclamacion) {
       ],
     }),
     emailType: "claim_internal",
+  });
+}
+
+// Emails de la agenda de mentorías (confirmación, recordatorios y cancelación).
+export async function sendCita(params: {
+  to: string;
+  variante: CitaVariante;
+  nombre: string;
+  servicio: string;
+  conQuien: string;
+  cuando: string;
+  enlaceVideo?: string | null;
+  nota?: string;
+  ics?: Buffer;
+}) {
+  const base = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.coxiro.es";
+  return sendEmail({
+    to: params.to,
+    subject: `${tituloCita(params.variante)} — Coxiro`,
+    react: CitaEmail({
+      variante: params.variante,
+      nombre: params.nombre,
+      servicio: params.servicio,
+      conQuien: params.conQuien,
+      cuando: params.cuando,
+      enlaceVideo: params.enlaceVideo,
+      enlacePanel: `${base}/dashboard/agenda`,
+      nota: params.nota,
+    }),
+    emailType: `cita_${params.variante}`,
+    attachments: params.ics ? [{ filename: "cita-coxiro.ics", content: params.ics }] : undefined,
   });
 }

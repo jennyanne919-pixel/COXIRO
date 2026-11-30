@@ -7,6 +7,7 @@ import DashboardNav from "@/components/dashboard/DashboardNav";
 import { PROVIDER_NAV, CLIENT_NAV } from "@/components/dashboard/navItems";
 import { Icon } from "@/components/dashboard/ui";
 import CambiarVista from "@/components/dashboard/CambiarVista";
+import AsistenteChat from "@/components/dashboard/AsistenteChat";
 import { esAdminEmail } from "@/lib/admin/auth";
 import { vistaElegida, rolEfectivo } from "@/lib/admin/vista";
 
@@ -90,6 +91,7 @@ export default async function DashboardLayout({
       <main className="flex-1 bg-cx-hielo/40 p-5 md:p-10 overflow-x-hidden">
         <div className="max-w-5xl mx-auto">{children}</div>
       </main>
+      {isProvider && <AsistenteChat />}
     </div>
   );
 }

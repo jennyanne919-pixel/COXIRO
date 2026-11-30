@@ -5,6 +5,7 @@ import type { NavItem } from "./DashboardNav";
 export const PROVIDER_NAV: NavItem[] = [
   { label: "Cobros y facturas", href: "/dashboard", icon: "cobros" },
   { label: "Mis servicios", href: "/dashboard/servicios", icon: "servicios" },
+  { label: "Agenda", href: "/dashboard/agenda", icon: "clock" },
   { label: "Solicitudes", href: "/dashboard/solicitudes", icon: "inbox" },
   { label: "Dudas de alumnos", href: "/dashboard/dudas", icon: "inbox" },
   { label: "Suscripciones", href: "/dashboard/suscripciones", icon: "users" },
@@ -18,6 +19,7 @@ export const PROVIDER_NAV: NavItem[] = [
 export const CLIENT_NAV: NavItem[] = [
   { label: "Mis compras", href: "/dashboard", icon: "bag" },
   { label: "Mi contenido", href: "/dashboard/contenido", icon: "play" },
+  { label: "Mis citas", href: "/dashboard/agenda", icon: "clock" },
   { label: "Mis suscripciones", href: "/dashboard/suscripciones", icon: "users" },
   { label: "Productos digitales", href: "/catalogo", icon: "globe" },
   { label: "Mi perfil", href: "/dashboard/mi-cuenta", icon: "user" },

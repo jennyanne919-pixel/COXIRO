@@ -96,7 +96,7 @@ export default function Hero() {
       <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 pb-14 md:py-24 lg:py-28 md:min-h-[720px] flex items-center">
         <div className="max-w-[620px]">
           <p className="text-sm font-semibold uppercase tracking-[0.14em] text-cx-celeste">
-            Para profesionales que venden online en España
+            Para profesionales que venden online
           </p>
           <h1 className="font-display font-bold text-[48px] md:text-[68px] lg:text-[92px] leading-[0.98] mt-5">
             <span className="sr-only">Vende tus cursos, mentorías, consultorías o servicios IA online</span>
