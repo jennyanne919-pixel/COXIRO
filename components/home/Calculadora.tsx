@@ -21,7 +21,7 @@ export default function Calculadora() {
         <Reveal variant="left">
           <span className="text-xs font-semibold uppercase tracking-[0.14em] text-cx-prof">Pon tus números</span>
           <h2 className="font-display font-bold text-4xl md:text-6xl leading-[1.02] mt-4 text-cx-noche">
-            ¿Cuánto vendes al mes a clientes particulares?
+            ¿Cuánto vendes al mes?
           </h2>
           <div className="mt-10">
             <div className="font-display font-bold text-5xl md:text-6xl text-cx-noche tabular-nums">
@@ -34,7 +34,7 @@ export default function Calculadora() {
               step={500}
               value={ventas}
               onChange={(e) => setVentas(Number(e.target.value))}
-              aria-label="Ventas mensuales a clientes particulares en euros"
+              aria-label="Ventas mensuales en euros"
               className="calc-range mt-5 w-full"
               style={{ background: `linear-gradient(to right,#0874BD ${pct}%,#D6E6F5 ${pct}%)` }}
             />
