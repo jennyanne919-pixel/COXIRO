@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { resumenVentas, topServicios, listarServicios, comprasRecientes, proximaAgenda, type Periodo } from "./datos";
-import { textoResumen, textoTop, textoServicios, textoCompras, textoAgenda } from "./formato";
+import { resumenVentas, extraCoxiro, topServicios, listarServicios, comprasRecientes, proximaAgenda, type Periodo } from "./datos";
+import { textoResumen, textoExtra, textoTop, textoServicios, textoCompras, textoAgenda } from "./formato";
 
 const norm = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[¿?¡!.,]/g, " ").replace(/\s+/g, " ").trim();
@@ -24,6 +24,11 @@ export async function responderConReglas(sb: SupabaseClient, uid: string, pregun
   if (/(proxima|proximas|siguiente).*(cita|sesion|mentoria|directo)|\b(mi agenda|agenda)\b|que tengo (hoy|manana|esta semana)/.test(t)) return textoAgenda(await proximaAgenda(uid));
   if (/(ultimas|recientes).*(compra|venta)|quien ha comprado/.test(t)) return textoCompras(await comprasRecientes(sb, uid, 5));
   if (/(mis servicios|servicios (publicados|creados|tengo)|cuantos servicios)/.test(t)) return textoServicios(await listarServicios(sb, uid));
+  if (/(\bextra\b|gracias a coxiro|con coxiro|de mas que|beneficio adicional)/.test(t) && /(gan|cobr|llev|recib|benefici|extra)/.test(t)) {
+    const explicito = /(hoy|semana|\bmes\b|mes pasado|\bano\b|\banio\b|en total|acumulado|desde)/.test(t);
+    const pe: Periodo = explicito ? p : "total";
+    return textoExtra(await extraCoxiro(sb, uid, pe), pe);
+  }
   if (/(venta|ventas|vendi|vendo|vendido|factur|ingres|cobr|gan[eo]|llevo)/.test(t)) return textoResumen(await resumenVentas(sb, uid, p), p);
   return null;
 }

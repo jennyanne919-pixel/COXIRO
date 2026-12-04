@@ -23,6 +23,16 @@ export function textoResumen(r: any, periodo: Periodo): string {
   return t;
 }
 
+export function textoExtra(r: any, periodo: Periodo): string {
+  if (!r.ventas) return `No tienes ventas cobradas ${NOMBRE_PERIODO[periodo]}, así que todavía no hay extra que contar.`;
+  const e = Number(r.extra_sobre_precio_sin_impuestos_eur ?? 0);
+  const ventas = `${r.ventas} ${r.ventas === 1 ? "venta" : "ventas"}`;
+  if (e >= 0) {
+    return `${NOMBRE_PERIODO[periodo][0].toUpperCase()}${NOMBRE_PERIODO[periodo].slice(1)} has recibido ${eur(e)} más que el precio sin impuestos de tus servicios (${ventas}). Es la diferencia entre lo que te corresponde y el precio base de cada venta.`;
+  }
+  return `${NOMBRE_PERIODO[periodo][0].toUpperCase()}${NOMBRE_PERIODO[periodo].slice(1)} recibes ${eur(-e)} menos que el precio sin impuestos de tus servicios (${ventas}): en tu categoría Coxiro cobra comisión y no hay extra.`;
+}
+
 export function textoTop(r: any): string {
   if (!r.servicios.length) return `No hay ventas ${r.periodo} todavía.`;
   return (

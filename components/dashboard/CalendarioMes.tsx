@@ -7,6 +7,15 @@ export type DiaCalendario = {
   tono: TonoDia;
   citas: { hora: string; titulo: string; enlace?: string | null }[];
   nota?: string; // texto cuando no hay citas ("No atiendes este día", "Libre"…)
+  ocupacion?: number; // 0 (libre, verde) a 1 (completo, rojo): color en degradado
+  href?: string; // si existe, el día es un enlace (para elegir día al reservar)
+};
+
+// Verde (libre) → amarillo → naranja → rojo (completo).
+const colorOcupacion = (o: number) => {
+  const x = Math.min(1, Math.max(0, o));
+  const h = Math.round(135 * (1 - x));
+  return { backgroundColor: `hsl(${h} 70% 82%)`, borderColor: `hsl(${h} 55% 58%)`, color: "#07142B" };
 };
 
 const TONOS: Record<TonoDia, string> = {
@@ -42,11 +51,15 @@ export default function CalendarioMes({
   base,
   dias,
   leyenda,
+  degradado = false,
+  seleccion,
 }: {
   mes: string; // "YYYY-MM"
   base: string; // ruta para los enlaces de mes anterior y siguiente
   dias: Record<string, DiaCalendario>;
   leyenda: LeyendaItem[];
+  degradado?: boolean; // leyenda en degradado libre → completo
+  seleccion?: string; // día marcado ("YYYY-MM-DD")
 }) {
   const [y, m] = mes.split("-").map(Number);
   const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -101,14 +114,32 @@ export default function CalendarioMes({
           const col = i % 7;
           const lado = col <= 2 ? "left-0" : col >= 4 ? "right-0" : "left-1/2 -translate-x-1/2";
           const pasado = ymd < hoy;
+          const estilo = info?.ocupacion !== undefined ? colorOcupacion(info.ocupacion) : undefined;
+          const base = `relative w-full aspect-square sm:aspect-[4/3] rounded-lg border text-sm font-medium flex items-center justify-center ${
+            estilo ? "" : TONOS[tono]
+          } ${pasado ? "opacity-60" : ""} ${ymd === hoy ? "ring-2 ring-cx-noche" : ""} ${
+            ymd === seleccion ? "outline outline-4 outline-cx-noche" : ""
+          }`;
+          if (info?.href) {
+            return (
+              <Link
+                key={ymd}
+                href={info.href}
+                style={estilo}
+                aria-label={`${etiquetaDia(ymd)}: ${info.nota ?? "disponible"}`}
+                className={`${base} hover:brightness-95`}
+              >
+                {d}
+              </Link>
+            );
+          }
           return (
             <div key={ymd} className="group relative">
               <button
                 type="button"
                 aria-label={`${etiquetaDia(ymd)}: ${n === 0 ? "sin citas" : n === 1 ? "1 cita" : `${n} citas`}`}
-                className={`relative w-full aspect-square sm:aspect-[4/3] rounded-lg border text-sm font-medium flex items-center justify-center ${
-                  TONOS[tono]
-                } ${pasado ? "opacity-60" : ""} ${ymd === hoy ? "ring-2 ring-cx-noche" : ""}`}
+                style={estilo}
+                className={base}
               >
                 {d}
                 {n > 0 && (
@@ -150,7 +181,17 @@ export default function CalendarioMes({
         })}
       </div>
 
-      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 mt-4 text-xs text-cx-texto-2">
+      {degradado && (
+        <div className="mt-4 flex items-center gap-2 text-xs text-cx-texto-2">
+          <span>Libre</span>
+          <span
+            className="h-3 flex-1 max-w-48 rounded-full border border-cx-borde"
+            style={{ background: "linear-gradient(to right, hsl(135 70% 82%), hsl(68 70% 82%), hsl(0 70% 82%))" }}
+          />
+          <span>Completo</span>
+        </div>
+      )}
+      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-xs text-cx-texto-2">
         {leyenda.map((l) => (
           <li key={l.texto} className="flex items-center gap-1.5">
             <span className={`w-3 h-3 rounded border ${TONOS[l.tono]}`} />

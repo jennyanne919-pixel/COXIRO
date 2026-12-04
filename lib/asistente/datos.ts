@@ -1,3 +1,4 @@
+import { IVA_PORCENTAJE } from "@/lib/pricing";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { madridAIso } from "@/lib/fechas";
@@ -60,6 +61,16 @@ export async function resumenVentas(sb: SupabaseClient, uid: string, periodo: Pe
     out.mes_pasado = { ventas: ant.length, te_corresponde_neto_eur: suma(ant, "provider_net") };
   }
   return out;
+}
+
+// Lo que ha recibido el profesional por encima del precio sin impuestos de sus ventas.
+export async function extraCoxiro(sb: SupabaseClient, uid: string, periodo: Periodo) {
+  const filas = await pagadas(sb, uid, periodo);
+  const extra =
+    Math.round(
+      filas.reduce((a, x) => a + Number(x.provider_net ?? 0) - Number(x.amount_total ?? 0) / (1 + IVA_PORCENTAJE / 100), 0) * 100
+    ) / 100;
+  return { periodo: NOMBRE_PERIODO[periodo], ventas: filas.length, extra_sobre_precio_sin_impuestos_eur: extra };
 }
 
 export async function topServicios(sb: SupabaseClient, uid: string, periodo: Periodo, limite = 3) {

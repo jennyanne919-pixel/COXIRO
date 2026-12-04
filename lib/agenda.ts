@@ -55,7 +55,7 @@ export async function huecosLibres(
       .from("bookings")
       .select("starts_at, ends_at")
       .eq("provider_id", providerId)
-      .eq("status", "confirmada")
+      .in("status", ["confirmada", "propuesta"])
       .gte("ends_at", new Date().toISOString()),
   ]);
 
@@ -106,7 +106,52 @@ export async function sesionesRestantes(
       .select("id", { count: "exact", head: true })
       .eq("client_id", clientId)
       .eq("service_id", serviceId)
-      .eq("status", "confirmada"),
+      .in("status", ["confirmada", "propuesta"]),
   ]);
   return Math.max(0, (compras ?? 0) * sesionesIncluidas - (usadas ?? 0));
+}
+
+// Capacidad y huecos libres de cada día (para pintar el calendario de reservas).
+// total = huecos que caben en el horario del profesional; libres = los que se pueden reservar ahora.
+export async function calendarioDisponibilidad(
+  admin: SupabaseClient,
+  providerId: string,
+  duracionMin: number,
+  dias = 62
+): Promise<Record<string, { total: number; libres: number }>> {
+  const hoy = hoyMadrid();
+  const [{ data: disp }, { data: libres }, { data: citas }] = await Promise.all([
+    admin.from("provider_availability").select("weekday, start_time, end_time").eq("provider_id", providerId),
+    admin.from("provider_time_off").select("starts_on, ends_on").eq("provider_id", providerId).gte("ends_on", hoy),
+    admin
+      .from("bookings")
+      .select("starts_at, ends_at")
+      .eq("provider_id", providerId)
+      .in("status", ["confirmada", "propuesta"])
+      .gte("ends_at", new Date().toISOString()),
+  ]);
+  const ocupadas = (citas ?? []).map((c: any) => [new Date(c.starts_at).getTime(), new Date(c.ends_at).getTime()]);
+  const limite = Date.now() + AVISO_MINIMO_H * 3600_000;
+  const out: Record<string, { total: number; libres: number }> = {};
+  for (let i = 0; i <= dias; i++) {
+    const ymd = sumarDias(hoy, i);
+    if ((libres ?? []).some((l: any) => ymd >= l.starts_on && ymd <= l.ends_on)) continue;
+    let total = 0;
+    let libre = 0;
+    for (const v of (disp ?? []).filter((v: any) => v.weekday === diaSemana(ymd))) {
+      const ini = madridAIso(`${ymd}T${String(v.start_time).slice(0, 5)}`);
+      const fin = madridAIso(`${ymd}T${String(v.end_time).slice(0, 5)}`);
+      if (!ini || !fin) continue;
+      const finMs = new Date(fin).getTime();
+      for (let t = new Date(ini).getTime(); t + duracionMin * 60_000 <= finMs; t += duracionMin * 60_000) {
+        const b = t + duracionMin * 60_000;
+        total++;
+        if (t < limite) continue;
+        if (ocupadas.some(([x, y]) => t < y && b > x)) continue;
+        libre++;
+      }
+    }
+    if (total > 0) out[ymd] = { total, libres: libre };
+  }
+  return out;
 }

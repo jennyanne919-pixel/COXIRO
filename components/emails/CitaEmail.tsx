@@ -1,6 +1,6 @@
 import { Html, Head, Body, Container, Heading, Text, Preview, Button } from "@react-email/components";
 
-export type CitaVariante = "confirmada" | "recordatorio24" | "recordatorio1" | "cancelada" | "enlace";
+export type CitaVariante = "confirmada" | "recordatorio24" | "recordatorio1" | "cancelada" | "enlace" | "propuesta" | "rechazada";
 
 const TITULOS: Record<CitaVariante, string> = {
   confirmada: "Cita confirmada",
@@ -8,6 +8,8 @@ const TITULOS: Record<CitaVariante, string> = {
   recordatorio1: "Recordatorio: tu sesión empieza en una hora",
   cancelada: "Cita cancelada",
   enlace: "Nuevo enlace para tu videollamada",
+  propuesta: "Tu profesional te propone una sesión",
+  rechazada: "El cliente no puede en el horario propuesto",
 };
 
 export const tituloCita = (v: CitaVariante) => TITULOS[v];
@@ -46,7 +48,24 @@ export default function CitaEmail({
           <Text style={{ fontSize: "15px", color: "#07142B", margin: "0 0 4px" }}>Con {conQuien}</Text>
           <Text style={{ fontSize: "15px", color: "#07142B", margin: "0 0 12px" }}>{cuando} (hora de Madrid)</Text>
           {nota ? <Text style={{ fontSize: "14px", color: "#07142B", lineHeight: "1.6" }}>{nota}</Text> : null}
-          {variante !== "cancelada" && enlaceVideo ? (
+          {variante === "propuesta" || variante === "rechazada" ? (
+            <Button
+              href={enlacePanel}
+              style={{
+                backgroundColor: "#38C6FF",
+                color: "#07142B",
+                fontWeight: 600,
+                fontSize: "15px",
+                padding: "12px 24px",
+                borderRadius: "999px",
+                textDecoration: "none",
+                display: "inline-block",
+                marginTop: "8px",
+              }}
+            >
+              {variante === "propuesta" ? "Aceptar o proponer otra hora" : "Proponer otra hora"}
+            </Button>
+          ) : variante !== "cancelada" && enlaceVideo ? (
             <Button
               href={enlaceVideo}
               style={{

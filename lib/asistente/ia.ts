@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { chat, type Bloque, type Herramienta, type Mensaje } from "@/lib/ai";
-import { PERIODOS, resumenVentas, topServicios, listarServicios, comprasRecientes, proximaAgenda, type Periodo } from "./datos";
+import { PERIODOS, resumenVentas, extraCoxiro, topServicios, listarServicios, comprasRecientes, proximaAgenda, type Periodo } from "./datos";
 
 const SISTEMA = `Eres el asistente de Coxiro para un profesional (mentor o formador) que consulta su propio negocio.
 - Responde siempre en español, cercano y breve.
@@ -16,6 +16,12 @@ const HERRAMIENTAS: Herramienta[] = [
   {
     name: "resumen_ventas",
     description: "Número de ventas, importe pagado por clientes e importe neto del profesional en un periodo.",
+    input_schema: { type: "object", properties: { periodo: periodoSchema }, required: ["periodo"] },
+  },
+  {
+    name: "extra_coxiro",
+    description:
+      "Cuánto ha recibido el profesional POR ENCIMA del precio sin impuestos de sus ventas (el extra gracias a Coxiro). Negativo si su categoría no tiene extra.",
     input_schema: { type: "object", properties: { periodo: periodoSchema }, required: ["periodo"] },
   },
   {
@@ -50,6 +56,8 @@ async function ejecutar(sb: SupabaseClient, uid: string, nombre: string, input: 
   switch (nombre) {
     case "resumen_ventas":
       return resumenVentas(sb, uid, periodoValido(input.periodo));
+    case "extra_coxiro":
+      return extraCoxiro(sb, uid, periodoValido(input.periodo));
     case "servicios_mas_vendidos":
       return topServicios(sb, uid, periodoValido(input.periodo), Number(input.limite) || 3);
     case "listar_servicios":

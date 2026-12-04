@@ -10,7 +10,8 @@ export async function avisarCita(
   admin: SupabaseClient,
   bookingId: string,
   variante: CitaVariante,
-  destinos: ("cliente" | "proveedor")[] = ["cliente", "proveedor"]
+  destinos: ("cliente" | "proveedor")[] = ["cliente", "proveedor"],
+  nota?: string
 ) {
   const { data: b } = await admin
     .from("bookings")
@@ -53,6 +54,7 @@ export async function avisarCita(
         conQuien: nombreProv,
         cuando,
         enlaceVideo: b.join_url,
+        nota,
         ics,
       })
     );
@@ -67,6 +69,7 @@ export async function avisarCita(
         conQuien: nombreCli,
         cuando,
         enlaceVideo: b.join_url,
+        nota,
         ics,
       })
     );

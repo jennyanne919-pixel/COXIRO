@@ -3,6 +3,7 @@ import ConectarStripeBoton from "./ConectarStripeBoton";
 import ProviderResumenView, { type VentaFila } from "./ProviderResumenView";
 import { BTN_PRIMARY, Icon } from "./ui";
 import SelectorPeriodo from "./SelectorPeriodo";
+import { IVA_PORCENTAJE } from "@/lib/pricing";
 import { enTrimestre, etiquetaPeriodo, fechaMadrid, hoyMadrid, leerPeriodo } from "@/lib/admin/contabilidad";
 
 // "JENNY ANNE ABRIAM" -> "Jenny". Las sociedades se muestran tal cual.
@@ -66,10 +67,28 @@ export default async function ProviderSummary({
     .filter((t: any) => t.status === "paid")
     .reduce((sum: number, t: any) => sum + Number(t.provider_net ?? 0), 0);
 
-  const trimestres = [1, 2, 3, 4].map((q) => {
-    const pagadas = ventas.filter((t: any) => t.status === "paid" && enTrimestre(t.dia, anio, q));
-    return { t: q, ventas: pagadas.length, neto: pagadas.reduce((sum: number, t: any) => sum + Number(t.provider_net ?? 0), 0) };
+  // "Extra" = lo que te corresponde por encima del precio sin impuestos de la venta
+  // (el cliente paga precio + 21 %; sin Coxiro te quedarías con el precio sin impuestos).
+  const extraDe = (t: any) => Number(t.provider_net ?? 0) - Number(t.amount_total ?? 0) / (1 + IVA_PORCENTAJE / 100);
+  const suma = (xs: any[], f: (t: any) => number) => Math.round(xs.reduce((a, t) => a + f(t), 0) * 100) / 100;
+  const pagadasAnio = ventas.filter((t: any) => t.status === "paid" && t.dia.startsWith(String(anio)));
+  const fila = (etiqueta: string, xs: any[], href?: string) => ({
+    etiqueta,
+    href,
+    ventas: xs.length,
+    neto: suma(xs, (t) => Number(t.provider_net ?? 0)),
+    extra: suma(xs, extraDe),
   });
+  const mesesAMostrar = anio === Number(hoy.slice(0, 4)) ? Number(hoy.slice(5, 7)) : 12;
+  const meses = Array.from({ length: mesesAMostrar }, (_, i) => {
+    const m = i + 1;
+    const nombreMes = new Date(Date.UTC(anio, i, 1)).toLocaleDateString("es-ES", { timeZone: "UTC", month: "long" });
+    return fila(nombreMes, pagadasAnio.filter((t: any) => Number(t.dia.slice(5, 7)) === m));
+  }).reverse();
+  const trimestres = [1, 2, 3, 4].map((q) =>
+    fila(`${q}.º trimestre`, pagadasAnio.filter((t: any) => enTrimestre(t.dia, anio, q)), `/dashboard?a=${anio}&t=${q}`)
+  );
+  const extraPeriodo = suma(pagadasPeriodo, extraDe);
 
   const clientIds = [...new Set(delPeriodo.map((t: any) => t.client_id))];
   const { data: clientUsers } = clientIds.length
@@ -119,7 +138,15 @@ export default async function ProviderSummary({
       pendiente={pendiente}
       ventasTotales={pagadasPeriodo.length}
       acumulado={acumulado}
-      trimestres={{ anio, filas: trimestres }}
+      extra={extraPeriodo}
+      desgloses={[
+        { titulo: `Por meses de ${anio}`, filas: meses },
+        {
+          titulo: `Por trimestres de ${anio}`,
+          filas: trimestres,
+          nota: "Importes netos: lo que recibes tras la comisión de Coxiro. Extra Coxiro: lo que recibes por encima del precio de tu servicio sin impuestos (si es negativo, tu categoría no tiene extra).",
+        },
+      ]}
       filas={filas}
     />
   );

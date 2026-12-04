@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { tieneAcceso } from "@/lib/content-access";
 import { huecosLibres, sesionesRestantes, CANCELACION_CLIENTE_H } from "@/lib/agenda";
 import { avisarCita } from "@/lib/agenda-avisos";
+import { madridAIso } from "@/lib/fechas";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -77,14 +78,14 @@ export async function cancelarCita(formData: FormData) {
     .select("id, provider_id, client_id, starts_at, status")
     .eq("id", id)
     .maybeSingle();
-  if (!b || b.status !== "confirmada") return;
+  if (!b || !["confirmada", "propuesta"].includes(b.status)) return;
 
   const esProveedor = b.provider_id === user.id;
   const esCliente = b.client_id === user.id;
   if (!esProveedor && !esCliente) return;
   if (new Date(b.starts_at).getTime() < Date.now()) return;
 
-  if (esCliente && !esProveedor) {
+  if (esCliente && !esProveedor && b.status === "confirmada") {
     const horas = (new Date(b.starts_at).getTime() - Date.now()) / 3600_000;
     if (horas < CANCELACION_CLIENTE_H) redirect("/dashboard/agenda?error=tarde");
   }
@@ -93,7 +94,7 @@ export async function cancelarCita(formData: FormData) {
     .from("bookings")
     .update({ status: "cancelada", cancelled_by: user.id, cancelled_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("status", "confirmada")
+    .in("status", ["confirmada", "propuesta"])
     .select("id");
   if (!hecha?.length) return;
 
@@ -205,4 +206,110 @@ export async function cambiarEnlaceCita(formData: FormData) {
   await admin.from("bookings").update({ join_url: url }).eq("id", id);
   if (url) await avisarCita(admin, id, "enlace", ["cliente"]);
   refrescar();
+}
+
+// ---------- Propuestas de cita (el profesional propone, el cliente responde) ----------
+
+// El profesional propone una sesión a un cliente que ya ha comprado la mentoría.
+export async function proponerCita(formData: FormData) {
+  const user = await comoProfesional();
+  if (!user) return;
+  const [serviceId, clientId] = String(formData.get("destino") ?? "").split("|");
+  const fecha = String(formData.get("fecha") ?? "");
+  const hora = String(formData.get("hora") ?? "");
+  const nota = String(formData.get("nota") ?? "").trim().slice(0, 400);
+  const enlaceRaw = String(formData.get("enlace") ?? "");
+  const volver = (e: string) => redirect(`/dashboard/agenda?error=${e}`);
+
+  if (!serviceId || !clientId || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !HORA.test(hora)) return volver("propuesta_datos");
+  const enlace = normalizarUrl(enlaceRaw);
+  if (enlace === "mala") return volver("enlace");
+  const inicio = madridAIso(`${fecha}T${hora}`);
+  if (!inicio || new Date(inicio).getTime() < Date.now() + 30 * 60_000) return volver("propuesta_pasada");
+
+  const admin = createAdminClient();
+  const { data: servicio } = await admin
+    .from("services")
+    .select("id, provider_id, type, duracion_min, sesiones_incluidas, url_videollamada")
+    .eq("id", serviceId)
+    .eq("provider_id", user.id)
+    .maybeSingle();
+  if (!servicio || servicio.type !== "consult") return volver("propuesta_datos");
+  if (!(await tieneAcceso(admin, clientId, serviceId))) return volver("propuesta_acceso");
+  if ((await sesionesRestantes(admin, clientId, serviceId, servicio.sesiones_incluidas)) < 1) return volver("propuesta_sin_sesiones");
+
+  const fin = new Date(new Date(inicio).getTime() + servicio.duracion_min * 60_000).toISOString();
+  const { data: cita, error } = await admin
+    .from("bookings")
+    .insert({
+      provider_id: user.id,
+      client_id: clientId,
+      service_id: serviceId,
+      starts_at: inicio,
+      ends_at: fin,
+      status: "propuesta",
+      join_url: enlace ?? servicio.url_videollamada,
+      nota: nota || null,
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
+  if (error || !cita) return volver("propuesta_ocupado");
+
+  await avisarCita(admin, cita.id, "propuesta", ["cliente"], nota || undefined);
+  refrescar();
+  redirect("/dashboard/agenda?propuesta=1");
+}
+
+// El cliente acepta: la cita pasa a confirmada y se avisa a los dos.
+export async function aceptarPropuesta(formData: FormData) {
+  const id = String(formData.get("booking_id") ?? "");
+  const user = await usuario();
+  if (!user || !id) return;
+  const admin = createAdminClient();
+  const { data: b } = await admin
+    .from("bookings")
+    .select("id, client_id, status, starts_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (!b || b.client_id !== user.id || b.status !== "propuesta") return;
+  if (new Date(b.starts_at).getTime() < Date.now()) redirect("/dashboard/agenda?error=propuesta_pasada");
+
+  const { data: hecha } = await admin
+    .from("bookings")
+    .update({ status: "confirmada" })
+    .eq("id", id)
+    .eq("status", "propuesta")
+    .select("id");
+  if (!hecha?.length) return;
+  await avisarCita(admin, id, "confirmada");
+  refrescar();
+  redirect("/dashboard/agenda?aceptada=1");
+}
+
+// El cliente dice que no le va bien: se libera el hueco y se avisa al profesional con su mensaje.
+export async function rechazarPropuesta(formData: FormData) {
+  const id = String(formData.get("booking_id") ?? "");
+  const mensaje = String(formData.get("mensaje") ?? "").trim().slice(0, 400);
+  const user = await usuario();
+  if (!user || !id) return;
+  const admin = createAdminClient();
+  const { data: b } = await admin.from("bookings").select("id, client_id, status").eq("id", id).maybeSingle();
+  if (!b || b.client_id !== user.id || b.status !== "propuesta") return;
+
+  const { data: hecha } = await admin
+    .from("bookings")
+    .update({
+      status: "cancelada",
+      cancelled_by: user.id,
+      cancelled_at: new Date().toISOString(),
+      respuesta: mensaje || null,
+    })
+    .eq("id", id)
+    .eq("status", "propuesta")
+    .select("id");
+  if (!hecha?.length) return;
+  await avisarCita(admin, id, "rechazada", ["proveedor"], mensaje || undefined);
+  refrescar();
+  redirect("/dashboard/agenda?rechazada=1");
 }

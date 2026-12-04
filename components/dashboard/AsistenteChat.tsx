@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
-const SUGERENCIAS = ["Ventas de este mes", "Mi próxima cita", "Mi servicio más vendido", "Cuánto llevo este año"];
+const SUGERENCIAS = ["Ventas de este mes", "Mi próxima cita", "Mi servicio más vendido", "Cuánto llevo este año", "Cuánto he ganado extra con Coxiro"];
 
 export default function AsistenteChat() {
   const [abierto, setAbierto] = useState(false);

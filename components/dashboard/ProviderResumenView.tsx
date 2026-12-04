@@ -25,7 +25,8 @@ export type VentaFila = {
   tipo?: "suscripcion" | "servicio"; // solo en el panel real
 };
 
-export type ResumenTrimestre = { t: number; neto: number; ventas: number };
+export type FilaDesglose = { etiqueta: string; href?: string; ventas: number; neto: number; extra: number };
+export type Desglose = { titulo: string; nota?: string; filas: FilaDesglose[] };
 
 // Vista pura del resumen del profesional. La usa el panel real (con datos de
 // Supabase) y la maqueta de la página de inicio (con datos de ejemplo), para
@@ -45,7 +46,8 @@ export default function ProviderResumenView({
   etiquetaVentas = "Ventas realizadas",
   tituloLista = "Últimas ventas",
   acumulado,
-  trimestres,
+  extra,
+  desgloses,
 }: {
   saludo: string;
   verificado: boolean;
@@ -61,7 +63,8 @@ export default function ProviderResumenView({
   etiquetaVentas?: string;
   tituloLista?: string;
   acumulado?: number;
-  trimestres?: { anio: number; filas: ResumenTrimestre[] };
+  extra?: number; // lo recibido por encima del precio sin impuestos
+  desgloses?: Desglose[];
 }) {
   return (
     <div>
@@ -84,34 +87,54 @@ export default function ProviderResumenView({
 
       {selector}
 
-      <div className={`grid grid-cols-2 gap-3 mb-8 ${acumulado !== undefined ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+      <div className={`grid grid-cols-2 gap-3 mb-8 ${acumulado !== undefined ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-3"}`}>
         <StatCard className="col-span-2 sm:col-span-1" dark icon="trend" label={etiquetaCobrado} value={fmtEur(cobradoMes)} />
         <StatCard icon="clock" label="Pendiente de cobro" value={fmtEur(pendiente)} />
         <StatCard icon="bag" label={etiquetaVentas} value={String(ventasTotales)} />
+        {extra !== undefined && (
+          <StatCard icon="trend" label={extra >= 0 ? "Extra gracias a Coxiro" : "Diferencia con tu precio base"} value={fmtEur(extra)} />
+        )}
         {acumulado !== undefined && <StatCard icon="trend" label="Cobrado desde el inicio" value={fmtEur(acumulado)} />}
       </div>
 
-      {trimestres && (
-        <div className="mb-8">
-          <h2 className="font-display font-bold text-lg text-cx-noche mb-3">Por trimestres de {trimestres.anio}</h2>
+      {desgloses?.map((d) => (
+        <div key={d.titulo} className="mb-8">
+          <h2 className="font-display font-bold text-lg text-cx-noche mb-3">{d.titulo}</h2>
           <Card>
-            <ul className="divide-y divide-cx-borde">
-              {trimestres.filas.map((q) => (
-                <li key={q.t} className="flex items-center gap-3 px-4 py-3 text-sm">
-                  <a href={`/dashboard?a=${trimestres.anio}&t=${q.t}`} className="flex-1 font-medium text-cx-noche hover:underline">
-                    {q.t}.º trimestre
-                  </a>
-                  <span className="text-cx-texto-2">
-                    {q.ventas} {q.ventas === 1 ? "venta" : "ventas"}
-                  </span>
-                  <span className="font-display font-bold text-cx-noche w-28 text-right">{fmtEur(q.neto)}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-cx-texto-2 border-b border-cx-borde">
+                    <th className="px-4 py-2.5 font-medium">Periodo</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Ventas</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Cobrado neto</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Extra Coxiro</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-cx-borde text-cx-noche">
+                  {d.filas.map((f) => (
+                    <tr key={f.etiqueta}>
+                      <td className="px-4 py-2.5 capitalize">
+                        {f.href ? (
+                          <a href={f.href} className="hover:underline">
+                            {f.etiqueta}
+                          </a>
+                        ) : (
+                          f.etiqueta
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">{f.ventas}</td>
+                      <td className="px-4 py-2.5 text-right font-medium">{fmtEur(f.neto)}</td>
+                      <td className="px-4 py-2.5 text-right">{fmtEur(f.extra)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </Card>
-          <p className="text-xs text-cx-texto-2 mt-2">Importes netos: lo que recibes tras la comisión de Coxiro.</p>
+          {d.nota && <p className="text-xs text-cx-texto-2 mt-2">{d.nota}</p>}
         </div>
-      )}
+      ))}
 
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-display font-bold text-lg text-cx-noche">{tituloLista}</h2>

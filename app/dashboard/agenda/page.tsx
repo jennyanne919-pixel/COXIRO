@@ -14,6 +14,9 @@ import {
   quitarBloqueo,
   guardarAjustesMentoria,
   cambiarEnlaceCita,
+  proponerCita,
+  aceptarPropuesta,
+  rechazarPropuesta,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -34,12 +37,27 @@ function rangoMes(mes: string) {
   };
 }
 
+const ERRORES_PROPUESTA: Record<string, string> = {
+  propuesta_datos: "Revisa los datos de la propuesta: cliente, fecha y hora.",
+  propuesta_pasada: "La fecha y hora deben ser futuras (con al menos 30 minutos de margen).",
+  propuesta_acceso: "Ese cliente ya no tiene acceso a la mentoría.",
+  propuesta_sin_sesiones: "A ese cliente no le quedan sesiones por reservar.",
+  propuesta_ocupado: "Ya tienes una cita o propuesta que se solapa con esa hora.",
+};
+
 const INPUT = "rounded-lg border border-cx-borde bg-white px-2.5 py-1.5 text-sm text-cx-noche";
 
 export default async function AgendaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ reservada?: string; error?: string; m?: string }>;
+  searchParams: Promise<{
+    reservada?: string;
+    error?: string;
+    m?: string;
+    propuesta?: string;
+    aceptada?: string;
+    rechazada?: string;
+  }>;
 }) {
   const sp = await searchParams;
   const supabase = await createClient();
@@ -57,6 +75,16 @@ export default async function AgendaPage({
 
   const aviso = sp.reservada ? (
     <p className="mb-4 rounded-xl bg-green-50 text-green-800 text-sm px-4 py-3">Cita reservada. Te hemos enviado un email con los detalles.</p>
+  ) : sp.propuesta ? (
+    <p className="mb-4 rounded-xl bg-green-50 text-green-800 text-sm px-4 py-3">
+      Propuesta enviada. Tu cliente recibirá un email para aceptarla o proponer otra hora.
+    </p>
+  ) : sp.aceptada ? (
+    <p className="mb-4 rounded-xl bg-green-50 text-green-800 text-sm px-4 py-3">Cita confirmada. Te hemos enviado un email con los detalles.</p>
+  ) : sp.rechazada ? (
+    <p className="mb-4 rounded-xl bg-green-50 text-green-800 text-sm px-4 py-3">Hemos avisado a tu profesional de que ese horario no te encaja.</p>
+  ) : sp.error && ERRORES_PROPUESTA[sp.error] ? (
+    <p className="mb-4 rounded-xl bg-amber-50 text-amber-900 text-sm px-4 py-3">{ERRORES_PROPUESTA[sp.error]}</p>
   ) : sp.error === "tarde" ? (
     <p className="mb-4 rounded-xl bg-amber-50 text-amber-900 text-sm px-4 py-3">
       Solo puedes cancelar hasta {CANCELACION_CLIENTE_H} horas antes. Escribe a tu profesional para cambiarla.
@@ -72,8 +100,9 @@ export default async function AgendaPage({
     const [{ data: citas }, { data: disp }, { data: libres }, { data: mentorias }, { data: citasMes }] = await Promise.all([
       admin
         .from("bookings")
-        .select("id, starts_at, status, client_id, join_url, services ( title )")
+        .select("id, starts_at, status, client_id, join_url, nota, services ( title )")
         .eq("provider_id", user.id)
+        .in("status", ["confirmada", "propuesta"])
         .gte("starts_at", ahora)
         .order("starts_at"),
       admin.from("provider_availability").select("weekday, start_time, end_time").eq("provider_id", user.id),
@@ -86,20 +115,43 @@ export default async function AgendaPage({
         .is("archived_at", null),
       admin
         .from("bookings")
-        .select("id, starts_at, client_id, join_url, services ( title )")
+        .select("id, starts_at, status, client_id, join_url, services ( title )")
         .eq("provider_id", user.id)
-        .eq("status", "confirmada")
+        .in("status", ["confirmada", "propuesta"])
         .gte("starts_at", rango.desde)
         .lt("starts_at", rango.hasta)
         .order("starts_at"),
     ]);
-    const ids = [...new Set([...(citas ?? []), ...(citasMes ?? [])].map((c: any) => c.client_id))];
+    // Clientes a quienes se puede proponer una sesión: han comprado una mentoría tuya y les quedan sesiones.
+    const { data: accesosProv } = await admin
+      .from("content_access")
+      .select("client_id, service_id, services!inner ( id, title, type, provider_id, sesiones_incluidas )")
+      .eq("services.provider_id", user.id)
+      .eq("services.type", "consult")
+      .or(`expires_at.is.null,expires_at.gt.${ahora}`);
+    const parejas = new Map<string, any>();
+    for (const a of accesosProv ?? []) parejas.set(`${(a as any).service_id}|${(a as any).client_id}`, a);
+    const candidatos = (
+      await Promise.all(
+        [...parejas.entries()].map(async ([clave, a]: [string, any]) => ({
+          clave,
+          clientId: a.client_id as string,
+          titulo: a.services.title as string,
+          restantes: await sesionesRestantes(admin, a.client_id, a.service_id, a.services.sesiones_incluidas),
+        }))
+      )
+    ).filter((c) => c.restantes > 0);
+    const ids = [
+      ...new Set([...(citas ?? []), ...(citasMes ?? [])].map((c: any) => c.client_id).concat(candidatos.map((c) => c.clientId))),
+    ];
     const { data: clientes } = ids.length
       ? await admin.from("clients").select("user_id, billing_name").in("user_id", ids)
       : { data: [] };
+    const { data: correos } = ids.length ? await admin.from("users").select("id, email").in("id", ids) : { data: [] };
+    const correoDe = new Map((correos ?? []).map((u: any) => [u.id, u.email]));
     const nombre = new Map((clientes ?? []).map((c: any) => [c.user_id, c.billing_name]));
     const ventana = new Map((disp ?? []).map((v: any) => [v.weekday, v]));
-    const proximas = (citas ?? []).filter((c: any) => c.status === "confirmada");
+    const proximas = citas ?? [];
 
     // Calendario: verde = libre, naranja = con citas y aún con huecos, rojo = completo, gris = no atiendes.
     const duracion = Math.min(...(mentorias ?? []).map((m: any) => Number(m.duracion_min) || 60), 480);
@@ -114,22 +166,26 @@ export default async function AgendaPage({
       const lista = porDia.get(ymd) ?? [];
       const citasDia = lista.map((c: any) => ({
         hora: horaMadrid(c.starts_at),
-        titulo: `${c.services?.title ?? "Mentoría"} · ${nombre.get(c.client_id) ?? "Cliente"}`,
+        titulo: `${c.services?.title ?? "Mentoría"} · ${nombre.get(c.client_id) ?? "Cliente"}${
+          c.status === "propuesta" ? " (pendiente de respuesta)" : ""
+        }`,
         enlace: c.join_url,
       }));
       const bloqueo = (libres ?? []).find((l: any) => l.starts_on <= ymd && ymd <= l.ends_on);
       const v: any = ventana.get(diaSemana(ymd));
       let tono: DiaCalendario["tono"] = "gris";
+      let ocupacion: number | undefined;
       let nota = "No atiendes este día";
       if (bloqueo) {
         nota = `Bloqueado${bloqueo.note ? `: ${bloqueo.note}` : ""}`;
       } else if (v) {
         const capacidad = Math.max(1, Math.floor((minutos(v.end_time) - minutos(v.start_time)) / duracion));
+        ocupacion = Math.min(1, lista.length / capacidad);
         tono = lista.length === 0 ? "verde" : lista.length >= capacidad ? "rojo" : "naranja";
-        nota = `Libre (${capacidad} ${capacidad === 1 ? "hueco" : "huecos"})`;
+        nota = `${capacidad - Math.min(capacidad, lista.length)} de ${capacidad} huecos libres`;
       }
       if (lista.length && tono === "gris") tono = "naranja";
-      dias[ymd] = { tono, citas: citasDia, nota };
+      dias[ymd] = { tono, citas: citasDia, nota, ocupacion };
     }
 
     return (
@@ -143,14 +199,58 @@ export default async function AgendaPage({
             mes={mes}
             base="/dashboard/agenda"
             dias={dias}
-            leyenda={[
-              { tono: "verde", texto: "Libre" },
-              { tono: "naranja", texto: "Con citas y huecos" },
-              { tono: "rojo", texto: "Completo" },
-              { tono: "gris", texto: "No atiendes / bloqueado" },
-            ]}
+            degradado
+            leyenda={[{ tono: "gris", texto: "No atiendes / bloqueado" }]}
           />
         </div>
+
+        <h2 className="font-display font-bold text-lg text-cx-noche mb-1">Proponer una cita a un cliente</h2>
+        <p className="text-sm text-cx-texto-2 mb-3">
+          Elige un cliente que haya comprado tu mentoría, el día y la hora (hora de Madrid). Le llegará un email para
+          aceptarla o proponer otra hora. Hasta que responda, ese hueco queda reservado.
+        </p>
+        <Card className="p-5 mb-10">
+          {candidatos.length ? (
+            <form action={proponerCita} className="grid gap-3">
+              <div className="flex items-end gap-3 flex-wrap">
+                <label className="text-xs text-cx-texto-2 grid gap-1 flex-1 basis-64">
+                  Cliente y mentoría
+                  <select name="destino" required className={INPUT}>
+                    {candidatos.map((c) => (
+                      <option key={c.clave} value={c.clave}>
+                        {nombre.get(c.clientId) ?? correoDe.get(c.clientId) ?? "Cliente"} · {c.titulo} ({c.restantes}{" "}
+                        {c.restantes === 1 ? "sesión" : "sesiones"})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs text-cx-texto-2 grid gap-1">
+                  Día
+                  <input type="date" name="fecha" required min={hoy} className={INPUT} />
+                </label>
+                <label className="text-xs text-cx-texto-2 grid gap-1">
+                  Hora
+                  <input type="time" name="hora" required className={INPUT} />
+                </label>
+              </div>
+              <div className="flex items-end gap-3 flex-wrap">
+                <label className="text-xs text-cx-texto-2 grid gap-1 flex-1 basis-64">
+                  Enlace de la videollamada (opcional; si lo dejas vacío se usa el de la mentoría)
+                  <input type="text" name="enlace" placeholder="https://meet.google.com/…" className={INPUT} />
+                </label>
+                <label className="text-xs text-cx-texto-2 grid gap-1 flex-1 basis-64">
+                  Mensaje para tu cliente (opcional)
+                  <input type="text" name="nota" maxLength={400} className={INPUT} />
+                </label>
+                <GuardarBtn className={BTN_PRIMARY}>Enviar propuesta</GuardarBtn>
+              </div>
+            </form>
+          ) : (
+            <p className="text-sm text-cx-texto-2">
+              Cuando un cliente compre una mentoría tuya y le queden sesiones, podrás proponerle una cita aquí.
+            </p>
+          )}
+        </Card>
 
         <h2 className="font-display font-bold text-lg text-cx-noche mb-3">Próximas citas</h2>
         {proximas.length ? (
@@ -163,10 +263,12 @@ export default async function AgendaPage({
                     {c.services?.title} · {nombre.get(c.client_id) ?? "Cliente"}
                   </p>
                 </div>
+                {c.status === "propuesta" && <Badge tone="ambar">Pendiente de respuesta</Badge>}
                 <form action={cancelarCita}>
                   <input type="hidden" name="booking_id" value={c.id} />
-                  <button className={BTN_SECONDARY}>Cancelar</button>
+                  <button className={BTN_SECONDARY}>{c.status === "propuesta" ? "Retirar propuesta" : "Cancelar"}</button>
                 </form>
+                {c.status === "confirmada" && (
                 <form action={cambiarEnlaceCita} className="basis-full flex items-end gap-2 flex-wrap">
                   <input type="hidden" name="booking_id" value={c.id} />
                   <label className="text-xs text-cx-texto-2 grid gap-1 flex-1 basis-56">
@@ -181,6 +283,7 @@ export default async function AgendaPage({
                   </label>
                   <GuardarBtn className={BTN_SECONDARY}>Guardar enlace</GuardarBtn>
                 </form>
+                )}
               </Card>
             ))}
           </div>
@@ -316,7 +419,14 @@ export default async function AgendaPage({
   }
 
   // ---------------- CLIENTE ----------------
-  const [{ data: citas }, { data: citasMesCli }, { data: accesos }] = await Promise.all([
+  const [{ data: propuestas }, { data: citas }, { data: citasMesCli }, { data: accesos }] = await Promise.all([
+    admin
+      .from("bookings")
+      .select("id, starts_at, nota, provider_id, services ( title )")
+      .eq("client_id", user.id)
+      .eq("status", "propuesta")
+      .gte("starts_at", ahora)
+      .order("starts_at"),
     admin
       .from("bookings")
       .select("id, starts_at, status, join_url, provider_id, services ( title )")
@@ -338,6 +448,12 @@ export default async function AgendaPage({
       .eq("client_id", user.id)
       .or(`expires_at.is.null,expires_at.gt.${ahora}`),
   ]);
+
+  const provIds = [...new Set((propuestas ?? []).map((p: any) => p.provider_id))];
+  const { data: provs } = provIds.length
+    ? await admin.from("providers").select("user_id, business_name").in("user_id", provIds)
+    : { data: [] };
+  const nombreProv = new Map((provs ?? []).map((p: any) => [p.user_id, p.business_name]));
 
   const vistos = new Set<string>();
   const mentoriasCompradas = (accesos ?? [])
@@ -367,6 +483,37 @@ export default async function AgendaPage({
     <div>
       <PageHeader title="Mis citas" subtitle="Tus mentorías reservadas y las sesiones que puedes reservar" />
       {aviso}
+
+      {(propuestas ?? []).length > 0 && (
+        <div className="mb-10">
+          <h2 className="font-display font-bold text-lg text-cx-noche mb-3">Propuestas de tu profesional</h2>
+          <div className="grid gap-3">
+            {(propuestas ?? []).map((p: any) => (
+              <Card key={p.id} className="p-4 border-cx-celeste">
+                <p className="font-medium text-cx-noche capitalize">{fechaMadrid(p.starts_at)} (hora de Madrid)</p>
+                <p className="text-xs text-cx-texto-2 mb-1">
+                  {p.services?.title} · {nombreProv.get(p.provider_id) ?? "Tu profesional"}
+                </p>
+                {p.nota ? <p className="text-sm text-cx-noche mb-2">“{p.nota}”</p> : null}
+                <div className="flex items-end gap-3 flex-wrap mt-2">
+                  <form action={aceptarPropuesta}>
+                    <input type="hidden" name="booking_id" value={p.id} />
+                    <button className={BTN_PRIMARY}>Aceptar</button>
+                  </form>
+                  <form action={rechazarPropuesta} className="flex items-end gap-2 flex-wrap flex-1 basis-64">
+                    <input type="hidden" name="booking_id" value={p.id} />
+                    <label className="text-xs text-cx-texto-2 grid gap-1 flex-1 basis-48">
+                      No me va bien (opcional: dile qué horario te encaja)
+                      <input type="text" name="mensaje" maxLength={400} className={INPUT} />
+                    </label>
+                    <button className={BTN_SECONDARY}>No me va bien</button>
+                  </form>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
 
       <h2 className="font-display font-bold text-lg text-cx-noche mb-3">Calendario</h2>
       <div className="mb-10">
