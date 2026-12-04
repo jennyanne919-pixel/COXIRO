@@ -155,19 +155,54 @@ export async function quitarBloqueo(formData: FormData) {
   refrescar();
 }
 
+// Acepta "meet.google.com/abc" o "https://…". Solo https. Vacío = sin enlace.
+function normalizarUrl(raw: string): string | null | "mala" {
+  const t = raw.trim();
+  if (!t) return null;
+  const con = /^https?:\/\//i.test(t) ? t : `https://${t}`;
+  try {
+    const u = new URL(con);
+    if (u.protocol !== "https:" || !u.hostname.includes(".")) return "mala";
+    return u.toString().slice(0, 500);
+  } catch {
+    return "mala";
+  }
+}
+
 export async function guardarAjustesMentoria(formData: FormData) {
   const user = await comoProfesional();
   if (!user) return;
   const id = String(formData.get("service_id") ?? "");
   const duracion = Math.min(480, Math.max(15, Math.round(Number(formData.get("duracion_min")) || 60)));
   const sesiones = Math.min(100, Math.max(1, Math.round(Number(formData.get("sesiones_incluidas")) || 1)));
-  const url = String(formData.get("url_videollamada") ?? "").trim().slice(0, 500);
-  if (url && !/^https:\/\//i.test(url)) return;
+  const url = normalizarUrl(String(formData.get("url_videollamada") ?? ""));
+  if (url === "mala") redirect("/dashboard/agenda?error=enlace");
   await createAdminClient()
     .from("services")
-    .update({ duracion_min: duracion, sesiones_incluidas: sesiones, url_videollamada: url || null })
+    .update({ duracion_min: duracion, sesiones_incluidas: sesiones, url_videollamada: url })
     .eq("id", id)
     .eq("provider_id", user.id)
     .eq("type", "consult");
+  refrescar();
+}
+
+// Enlace propio de una cita: prevalece sobre el de la mentoría y se avisa al cliente por email.
+export async function cambiarEnlaceCita(formData: FormData) {
+  const user = await comoProfesional();
+  if (!user) return;
+  const id = String(formData.get("booking_id") ?? "");
+  const url = normalizarUrl(String(formData.get("join_url") ?? ""));
+  if (url === "mala") redirect("/dashboard/agenda?error=enlace");
+  const admin = createAdminClient();
+  const { data: b } = await admin
+    .from("bookings")
+    .select("id, provider_id, status, starts_at, join_url")
+    .eq("id", id)
+    .maybeSingle();
+  if (!b || b.provider_id !== user.id || b.status !== "confirmada") return;
+  if (new Date(b.starts_at).getTime() < Date.now()) return;
+  if ((b.join_url ?? null) === url) return;
+  await admin.from("bookings").update({ join_url: url }).eq("id", id);
+  if (url) await avisarCita(admin, id, "enlace", ["cliente"]);
   refrescar();
 }

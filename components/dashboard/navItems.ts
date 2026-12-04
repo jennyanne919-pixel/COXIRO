@@ -3,7 +3,7 @@ import type { NavItem } from "./DashboardNav";
 
 // Menú del proveedor: gestiona lo que vende y lo que cobra.
 export const PROVIDER_NAV: NavItem[] = [
-  { label: "Cobros y facturas", href: "/dashboard", icon: "cobros" },
+  { label: "Ventas", href: "/dashboard", icon: "cobros" },
   { label: "Mis servicios", href: "/dashboard/servicios", icon: "servicios" },
   { label: "Agenda", href: "/dashboard/agenda", icon: "clock" },
   { label: "Solicitudes", href: "/dashboard/solicitudes", icon: "inbox" },

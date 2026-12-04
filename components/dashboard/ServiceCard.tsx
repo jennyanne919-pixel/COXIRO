@@ -17,6 +17,7 @@ export type ServiceData = {
   requires_inquiry?: boolean;
   is_active: boolean;
   is_public: boolean;
+  created_at?: string;
   review_status?: string; // "pending" = Coxiro todavía debe aprobar la ficha
 };
 
@@ -41,7 +42,17 @@ export default function ServiceCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium text-cx-noche leading-snug">{s.title}</p>
-          <p className="text-xs text-cx-texto-2 mt-1">{TYPE_LABELS[s.type] ?? s.type}</p>
+          <p className="text-xs text-cx-texto-2 mt-1">
+            {TYPE_LABELS[s.type] ?? s.type}
+            {s.created_at
+              ? ` · Creado el ${new Date(s.created_at).toLocaleDateString("es-ES", {
+                  timeZone: "Europe/Madrid",
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })}`
+              : ""}
+          </p>
         </div>
         {precios && !s.requires_inquiry && Number(s.price) > 0 ? (
           <div className="text-right whitespace-nowrap">

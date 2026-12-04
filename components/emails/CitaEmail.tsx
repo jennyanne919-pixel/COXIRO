@@ -1,12 +1,13 @@
 import { Html, Head, Body, Container, Heading, Text, Preview, Button } from "@react-email/components";
 
-export type CitaVariante = "confirmada" | "recordatorio24" | "recordatorio1" | "cancelada";
+export type CitaVariante = "confirmada" | "recordatorio24" | "recordatorio1" | "cancelada" | "enlace";
 
 const TITULOS: Record<CitaVariante, string> = {
   confirmada: "Cita confirmada",
   recordatorio24: "Recordatorio: tu sesión es en las próximas 24 horas",
   recordatorio1: "Recordatorio: tu sesión empieza en una hora",
   cancelada: "Cita cancelada",
+  enlace: "Nuevo enlace para tu videollamada",
 };
 
 export const tituloCita = (v: CitaVariante) => TITULOS[v];

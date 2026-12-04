@@ -3,7 +3,12 @@ import ProviderSummary from "@/components/dashboard/ProviderSummary";
 import ClientSummary from "@/components/dashboard/ClientSummary";
 import { rolEfectivo } from "@/lib/admin/vista";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ a?: string; t?: string }>;
+}) {
+  const sp = await searchParams;
   const supabase = await createClient();
 
   const {
@@ -19,7 +24,7 @@ export default async function DashboardPage() {
     .single();
 
   if ((await rolEfectivo(user.email, profile?.role)) === "provider") {
-    return <ProviderSummary userId={user.id} />;
+    return <ProviderSummary userId={user.id} sp={sp} />;
   }
 
   return <ClientSummary userId={user.id} />;

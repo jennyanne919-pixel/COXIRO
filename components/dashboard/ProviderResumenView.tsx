@@ -22,7 +22,10 @@ export type VentaFila = {
   estado: "paid" | "pending";
   fecha: string; // ISO
   facturaHref?: string;
+  tipo?: "suscripcion" | "servicio"; // solo en el panel real
 };
+
+export type ResumenTrimestre = { t: number; neto: number; ventas: number };
 
 // Vista pura del resumen del profesional. La usa el panel real (con datos de
 // Supabase) y la maqueta de la página de inicio (con datos de ejemplo), para
@@ -35,6 +38,14 @@ export default function ProviderResumenView({
   pendiente,
   ventasTotales,
   filas,
+  titulo,
+  subtitulo,
+  selector,
+  etiquetaCobrado = "Cobrado este mes",
+  etiquetaVentas = "Ventas realizadas",
+  tituloLista = "Últimas ventas",
+  acumulado,
+  trimestres,
 }: {
   saludo: string;
   verificado: boolean;
@@ -43,10 +54,18 @@ export default function ProviderResumenView({
   pendiente: number;
   ventasTotales: number;
   filas: VentaFila[];
+  titulo?: string;
+  subtitulo?: string;
+  selector?: ReactNode;
+  etiquetaCobrado?: string;
+  etiquetaVentas?: string;
+  tituloLista?: string;
+  acumulado?: number;
+  trimestres?: { anio: number; filas: ResumenTrimestre[] };
 }) {
   return (
     <div>
-      <PageHeader title={saludo} subtitle="Así va tu actividad" />
+      <PageHeader title={titulo ?? saludo} subtitle={subtitulo ?? "Así va tu actividad"} />
 
       {!verificado && (
         <div className="rounded-2xl bg-cx-celeste/10 border border-cx-celeste/30 p-4 mb-6 flex items-center gap-4 flex-wrap">
@@ -63,14 +82,39 @@ export default function ProviderResumenView({
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-8">
-        <StatCard className="col-span-2 sm:col-span-1" dark icon="trend" label="Cobrado este mes" value={fmtEur(cobradoMes)} />
+      {selector}
+
+      <div className={`grid grid-cols-2 gap-3 mb-8 ${acumulado !== undefined ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+        <StatCard className="col-span-2 sm:col-span-1" dark icon="trend" label={etiquetaCobrado} value={fmtEur(cobradoMes)} />
         <StatCard icon="clock" label="Pendiente de cobro" value={fmtEur(pendiente)} />
-        <StatCard icon="bag" label="Ventas realizadas" value={String(ventasTotales)} />
+        <StatCard icon="bag" label={etiquetaVentas} value={String(ventasTotales)} />
+        {acumulado !== undefined && <StatCard icon="trend" label="Cobrado desde el inicio" value={fmtEur(acumulado)} />}
       </div>
 
+      {trimestres && (
+        <div className="mb-8">
+          <h2 className="font-display font-bold text-lg text-cx-noche mb-3">Por trimestres de {trimestres.anio}</h2>
+          <Card>
+            <ul className="divide-y divide-cx-borde">
+              {trimestres.filas.map((q) => (
+                <li key={q.t} className="flex items-center gap-3 px-4 py-3 text-sm">
+                  <a href={`/dashboard?a=${trimestres.anio}&t=${q.t}`} className="flex-1 font-medium text-cx-noche hover:underline">
+                    {q.t}.º trimestre
+                  </a>
+                  <span className="text-cx-texto-2">
+                    {q.ventas} {q.ventas === 1 ? "venta" : "ventas"}
+                  </span>
+                  <span className="font-display font-bold text-cx-noche w-28 text-right">{fmtEur(q.neto)}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <p className="text-xs text-cx-texto-2 mt-2">Importes netos: lo que recibes tras la comisión de Coxiro.</p>
+        </div>
+      )}
+
       <div className="flex items-center justify-between mb-3">
-        <h2 className="font-display font-bold text-lg text-cx-noche">Últimas ventas</h2>
+        <h2 className="font-display font-bold text-lg text-cx-noche">{tituloLista}</h2>
       </div>
 
       <Card>
@@ -82,10 +126,11 @@ export default function ProviderResumenView({
                 <div className="min-w-0 flex-1 basis-40">
                   <p className="font-medium text-cx-noche truncate">{f.cliente}</p>
                   <p className="text-xs text-cx-texto-2 truncate">
-                    {f.servicio} · {fmtFecha(f.fecha)}
+                    {f.servicio} · {fmtFecha(f.fecha, f.tipo !== undefined)}
                     {f.email ? ` · ${f.email}` : ""}
                   </p>
                 </div>
+                {f.tipo && <Badge tone={f.tipo === "suscripcion" ? "celeste" : "gris"}>{f.tipo === "suscripcion" ? "Suscripción" : "Servicio"}</Badge>}
                 <Badge tone={f.estado === "paid" ? "verde" : "ambar"} dot>
                   {f.estado === "paid" ? "Pagado" : "Pendiente"}
                 </Badge>

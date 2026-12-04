@@ -52,8 +52,13 @@ export function Icon({ name, className = "w-4 h-4" }: { name: IconName; classNam
 export const fmtEur = (n: number) =>
   new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
 
-export const fmtFecha = (iso: string) =>
-  new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+export const fmtFecha = (iso: string, conAnio = false) =>
+  new Date(iso).toLocaleDateString("es-ES", {
+    timeZone: "Europe/Madrid",
+    day: "numeric",
+    month: "short",
+    ...(conAnio ? { year: "numeric" } : {}),
+  });
 
 export function PageHeader({
   title,
