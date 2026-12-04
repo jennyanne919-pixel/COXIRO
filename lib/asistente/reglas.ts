@@ -10,6 +10,7 @@ function periodoDe(t: string): Periodo {
   if (/(mes pasado|ultimo mes|mes anterior)/.test(t)) return "mes_pasado";
   if (/\bsemana\b/.test(t)) return "semana";
   if (/\b(ano|anio|year)\b/.test(t)) return "anio";
+  if (/(en total|total acumulado|acumulado|desde el (inicio|principio|comienzo)|historico|desde siempre|hasta ahora)/.test(t)) return "total";
   return "mes";
 }
 

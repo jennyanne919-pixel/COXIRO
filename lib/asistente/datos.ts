@@ -6,8 +6,8 @@ import { hoyMadrid, sumarDias, diaSemana } from "@/lib/agenda";
 // Todas las funciones reciben el id del profesional desde la SESIÓN, nunca desde el modelo.
 // Las consultas de ventas y servicios usan el cliente de la sesión (RLS).
 
-export type Periodo = "hoy" | "semana" | "mes" | "mes_pasado" | "anio";
-export const PERIODOS: Periodo[] = ["hoy", "semana", "mes", "mes_pasado", "anio"];
+export type Periodo = "hoy" | "semana" | "mes" | "mes_pasado" | "anio" | "total";
+export const PERIODOS: Periodo[] = ["hoy", "semana", "mes", "mes_pasado", "anio", "total"];
 
 export const NOMBRE_PERIODO: Record<Periodo, string> = {
   hoy: "hoy",
@@ -15,6 +15,7 @@ export const NOMBRE_PERIODO: Record<Periodo, string> = {
   mes: "este mes",
   mes_pasado: "el mes pasado",
   anio: "este año",
+  total: "desde el inicio",
 };
 
 function rango(p: Periodo): { desde: string; hasta: string | null } {
@@ -26,6 +27,7 @@ function rango(p: Periodo): { desde: string; hasta: string | null } {
   if (p === "semana") return { desde: dia(sumarDias(hoy, -(diaSemana(hoy) - 1))), hasta: null };
   if (p === "mes") return { desde: dia(`${y}-${mm(m)}-01`), hasta: null };
   if (p === "anio") return { desde: dia(`${y}-01-01`), hasta: null };
+  if (p === "total") return { desde: "2000-01-01T00:00:00.000Z", hasta: null };
   const ant = m === 1 ? { y: y - 1, m: 12 } : { y, m: m - 1 };
   return { desde: dia(`${ant.y}-${mm(ant.m)}-01`), hasta: dia(`${y}-${mm(m)}-01`) };
 }
