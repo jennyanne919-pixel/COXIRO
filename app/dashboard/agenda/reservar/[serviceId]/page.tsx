@@ -7,6 +7,7 @@ import { huecosLibres, sesionesRestantes, etiquetaDia, hoyMadrid, calendarioDisp
 import CalendarioMes, { type DiaCalendario } from "@/components/dashboard/CalendarioMes";
 import { BTN_SECONDARY, Card, EmptyState, PageHeader } from "@/components/dashboard/ui";
 import { reservarSesion } from "../../actions";
+import { fechaMadrid } from "@/lib/fechas";
 
 export const dynamic = "force-dynamic";
 
@@ -22,10 +23,10 @@ export default async function ReservarPage({
   searchParams,
 }: {
   params: Promise<{ serviceId: string }>;
-  searchParams: Promise<{ error?: string; m?: string; dia?: string }>;
+  searchParams: Promise<{ error?: string; m?: string; dia?: string; cambiar?: string }>;
 }) {
   const { serviceId } = await params;
-  const { error, m, dia } = await searchParams;
+  const { error, m, dia, cambiar } = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -40,7 +41,20 @@ export default async function ReservarPage({
     .maybeSingle();
   if (!s || s.type !== "consult" || !(await tieneAcceso(admin, user.id, serviceId))) redirect("/dashboard/agenda");
 
-  const restantes = await sesionesRestantes(admin, user.id, serviceId, s.sesiones_incluidas);
+  // Si viene de "Elegir otra hora" sobre una propuesta del profesional, esa propuesta se sustituye por la nueva cita.
+  let propuesta: { id: string; starts_at: string } | null = null;
+  if (cambiar && /^[0-9a-f-]{36}$/i.test(cambiar)) {
+    const { data: p } = await admin
+      .from("bookings")
+      .select("id, client_id, service_id, status, starts_at")
+      .eq("id", cambiar)
+      .maybeSingle();
+    if (p && p.client_id === user.id && p.service_id === serviceId && p.status === "propuesta" && new Date(p.starts_at).getTime() > Date.now()) {
+      propuesta = { id: p.id, starts_at: p.starts_at };
+    }
+  }
+  const cambiarQ = propuesta ? `&cambiar=${propuesta.id}` : "";
+  const restantes = (await sesionesRestantes(admin, user.id, serviceId, s.sesiones_incluidas)) + (propuesta ? 1 : 0);
   const huecos = restantes > 0 ? await huecosLibres(admin, s.provider_id, s.duracion_min, 62) : [];
   const porDia = new Map<string, typeof huecos>();
   for (const h of huecos) porDia.set(h.dia, [...(porDia.get(h.dia) ?? []), h]);
@@ -64,7 +78,7 @@ export default async function ReservarPage({
         citas: [],
         nota: `${c.libres} ${c.libres === 1 ? "hueco libre" : "huecos libres"}`,
         ocupacion: 1 - c.libres / c.total,
-        href: `/dashboard/agenda/reservar/${serviceId}?m=${mes}&dia=${ymd}#horas`,
+        href: `/dashboard/agenda/reservar/${serviceId}?m=${mes}&dia=${ymd}${cambiarQ}#horas`,
       };
     }
   }
@@ -79,6 +93,13 @@ export default async function ReservarPage({
       {error && ERRORES[error] ? (
         <p className="my-4 rounded-xl bg-amber-50 text-amber-900 text-sm px-4 py-3">{ERRORES[error]}</p>
       ) : null}
+
+      {propuesta && (
+        <p className="mt-4 rounded-xl bg-cx-celeste/15 text-cx-noche text-sm px-4 py-3">
+          Tu profesional te propuso el <strong>{fechaMadrid(propuesta.starts_at)}</strong>. Elige otra hora entre su
+          disponibilidad y la cita quedará confirmada al momento: le avisamos nosotros.
+        </p>
+      )}
 
       <div className="mt-5 grid gap-4">
         {restantes < 1 ? (
@@ -102,6 +123,7 @@ export default async function ReservarPage({
               dias={dias}
               degradado
               seleccion={diaElegido ?? undefined}
+              extraQuery={propuesta ? `cambiar=${propuesta.id}` : undefined}
               leyenda={[{ tono: "gris", texto: "Sin horario" }]}
             />
             <div id="horas">
@@ -113,6 +135,7 @@ export default async function ReservarPage({
                       <form key={h.iso} action={reservarSesion}>
                         <input type="hidden" name="service_id" value={serviceId} />
                         <input type="hidden" name="starts_at" value={h.iso} />
+                        {propuesta && <input type="hidden" name="reemplaza" value={propuesta.id} />}
                         <button className={`${BTN_SECONDARY} min-w-20 justify-center py-3`}>{h.hora}</button>
                       </form>
                     ))}

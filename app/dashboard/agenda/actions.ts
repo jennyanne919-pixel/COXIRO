@@ -24,11 +24,26 @@ const refrescar = () => revalidatePath("/dashboard/agenda");
 export async function reservarSesion(formData: FormData) {
   const serviceId = String(formData.get("service_id") ?? "");
   const inicio = String(formData.get("starts_at") ?? "");
+  const reemplaza = String(formData.get("reemplaza") ?? "");
   const user = await usuario();
   if (!user || !serviceId || !inicio) redirect("/dashboard/agenda");
 
   const admin = createAdminClient();
-  const volver = (e: string) => redirect(`/dashboard/agenda/reservar/${serviceId}?error=${e}`);
+  const volver = (e: string) =>
+    redirect(`/dashboard/agenda/reservar/${serviceId}?error=${e}${reemplaza ? `&cambiar=${reemplaza}` : ""}`);
+
+  // Si el cliente elige otra hora en lugar de la propuesta, esa propuesta se sustituye por la nueva cita.
+  let propuestaAnterior: { id: string } | null = null;
+  if (/^[0-9a-f-]{36}$/i.test(reemplaza)) {
+    const { data: p } = await admin
+      .from("bookings")
+      .select("id, client_id, service_id, status, starts_at")
+      .eq("id", reemplaza)
+      .maybeSingle();
+    if (p && p.client_id === user.id && p.service_id === serviceId && p.status === "propuesta" && new Date(p.starts_at).getTime() > Date.now()) {
+      propuestaAnterior = { id: p.id };
+    }
+  }
 
   const { data: servicio } = await admin
     .from("services")
@@ -39,12 +54,26 @@ export async function reservarSesion(formData: FormData) {
 
   // Solo quien ha comprado la mentoría y aún tiene sesiones disponibles.
   if (!(await tieneAcceso(admin, user.id, serviceId))) return volver("acceso");
-  if ((await sesionesRestantes(admin, user.id, serviceId, servicio.sesiones_incluidas)) < 1) return volver("sin_sesiones");
+  // La propuesta que se sustituye ya cuenta como una sesión usada.
+  if (!propuestaAnterior && (await sesionesRestantes(admin, user.id, serviceId, servicio.sesiones_incluidas)) < 1) return volver("sin_sesiones");
 
   // El hueco se vuelve a comprobar en el servidor: no vale una hora inventada.
   const huecos = await huecosLibres(admin, servicio.provider_id, servicio.duracion_min);
   const hueco = huecos.find((h) => h.iso === inicio);
   if (!hueco) return volver("ocupado");
+
+  if (propuestaAnterior) {
+    await admin
+      .from("bookings")
+      .update({
+        status: "cancelada",
+        cancelled_by: user.id,
+        cancelled_at: new Date().toISOString(),
+        respuesta: "El cliente ha elegido otra hora.",
+      })
+      .eq("id", propuestaAnterior.id)
+      .eq("status", "propuesta");
+  }
 
   const { data: cita, error } = await admin
     .from("bookings")
@@ -59,9 +88,25 @@ export async function reservarSesion(formData: FormData) {
     })
     .select("id")
     .single();
-  if (error || !cita) return volver("ocupado"); // la restricción de solapes protege la carrera entre dos reservas
+  if (error || !cita) {
+    // La restricción de solapes protege la carrera entre dos reservas; si falla, la propuesta vuelve a su sitio.
+    if (propuestaAnterior) {
+      await admin
+        .from("bookings")
+        .update({ status: "propuesta", cancelled_by: null, cancelled_at: null, respuesta: null })
+        .eq("id", propuestaAnterior.id)
+        .eq("status", "cancelada");
+    }
+    return volver("ocupado");
+  }
 
-  await avisarCita(admin, cita.id, "confirmada");
+  if (propuestaAnterior) {
+    // Al cliente le llega la confirmación normal; al profesional, con el aviso de que cambió la hora propuesta.
+    await avisarCita(admin, cita.id, "confirmada", ["cliente"]);
+    await avisarCita(admin, cita.id, "confirmada", ["proveedor"], "Tu cliente ha elegido esta hora entre tu disponibilidad en lugar de la que propusiste.");
+  } else {
+    await avisarCita(admin, cita.id, "confirmada");
+  }
   refrescar();
   redirect("/dashboard/agenda?reservada=1");
 }

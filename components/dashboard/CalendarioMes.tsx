@@ -53,6 +53,7 @@ export default function CalendarioMes({
   leyenda,
   degradado = false,
   seleccion,
+  extraQuery,
 }: {
   mes: string; // "YYYY-MM"
   base: string; // ruta para los enlaces de mes anterior y siguiente
@@ -60,6 +61,7 @@ export default function CalendarioMes({
   leyenda: LeyendaItem[];
   degradado?: boolean; // leyenda en degradado libre → completo
   seleccion?: string; // día marcado ("YYYY-MM-DD")
+  extraQuery?: string; // parámetros que se conservan al cambiar de mes (p. ej. "cambiar=…")
 }) {
   const [y, m] = mes.split("-").map(Number);
   const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -80,7 +82,7 @@ export default function CalendarioMes({
   return (
     <div className="rounded-2xl border border-cx-borde bg-white p-4 sm:p-5">
       <div className="flex items-center justify-between gap-2 mb-4">
-        <Link href={`${base}?m=${ant}`} className={navCls} aria-label="Mes anterior">
+        <Link href={`${base}?m=${ant}${extraQuery ? `&${extraQuery}` : ""}`} className={navCls} aria-label="Mes anterior">
           ← Anterior
         </Link>
         <div className="text-center">
@@ -88,12 +90,12 @@ export default function CalendarioMes({
             {MESES[m - 1]} {y}
           </p>
           {mes !== mesHoy && (
-            <Link href={`${base}?m=${mesHoy}`} className="text-xs text-cx-prof underline">
+            <Link href={`${base}?m=${mesHoy}${extraQuery ? `&${extraQuery}` : ""}`} className="text-xs text-cx-prof underline">
               Ir a hoy
             </Link>
           )}
         </div>
-        <Link href={`${base}?m=${sig}`} className={navCls} aria-label="Mes siguiente">
+        <Link href={`${base}?m=${sig}${extraQuery ? `&${extraQuery}` : ""}`} className={navCls} aria-label="Mes siguiente">
           Siguiente →
         </Link>
       </div>

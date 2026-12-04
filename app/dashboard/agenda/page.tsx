@@ -422,7 +422,7 @@ export default async function AgendaPage({
   const [{ data: propuestas }, { data: citas }, { data: citasMesCli }, { data: accesos }] = await Promise.all([
     admin
       .from("bookings")
-      .select("id, starts_at, nota, provider_id, services ( title )")
+      .select("id, starts_at, nota, provider_id, service_id, services ( title )")
       .eq("client_id", user.id)
       .eq("status", "propuesta")
       .gte("starts_at", ahora)
@@ -495,20 +495,26 @@ export default async function AgendaPage({
                   {p.services?.title} · {nombreProv.get(p.provider_id) ?? "Tu profesional"}
                 </p>
                 {p.nota ? <p className="text-sm text-cx-noche mb-2">“{p.nota}”</p> : null}
-                <div className="flex items-end gap-3 flex-wrap mt-2">
+                <div className="flex items-center gap-3 flex-wrap mt-3">
                   <form action={aceptarPropuesta}>
                     <input type="hidden" name="booking_id" value={p.id} />
-                    <button className={BTN_PRIMARY}>Aceptar</button>
+                    <button className={BTN_PRIMARY}>Aceptar esta hora</button>
                   </form>
-                  <form action={rechazarPropuesta} className="flex items-end gap-2 flex-wrap flex-1 basis-64">
+                  <Link href={`/dashboard/agenda/reservar/${p.service_id}?cambiar=${p.id}`} className={BTN_SECONDARY}>
+                    Elegir otra hora
+                  </Link>
+                </div>
+                <details className="mt-3">
+                  <summary className="text-xs text-cx-texto-2 cursor-pointer">Prefiero escribir a mi profesional</summary>
+                  <form action={rechazarPropuesta} className="flex items-end gap-2 flex-wrap mt-2">
                     <input type="hidden" name="booking_id" value={p.id} />
                     <label className="text-xs text-cx-texto-2 grid gap-1 flex-1 basis-48">
-                      No me va bien (opcional: dile qué horario te encaja)
+                      Dile qué horario te encaja (se anula esta propuesta)
                       <input type="text" name="mensaje" maxLength={400} className={INPUT} />
                     </label>
-                    <button className={BTN_SECONDARY}>No me va bien</button>
+                    <button className={BTN_SECONDARY}>Enviar</button>
                   </form>
-                </div>
+                </details>
               </Card>
             ))}
           </div>
