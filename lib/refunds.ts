@@ -13,6 +13,13 @@ export async function aplicarReembolsoEnBD(transactionId: string) {
     .eq("id", transactionId)
     .eq("status", "paid");
 
+  // Las comisiones aún no pagadas de esa venta dejan de ser exigibles.
+  await supabase
+    .from("reparto_lineas")
+    .update({ estado: "anulada" })
+    .eq("transaction_id", transactionId)
+    .in("estado", ["pendiente", "liberada"]);
+
   await supabase
     .from("content_access")
     .update({ expires_at: new Date().toISOString() })

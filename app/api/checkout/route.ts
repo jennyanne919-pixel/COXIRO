@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { stripe } from "@/lib/stripe";
 import { calcularPrecios } from "@/lib/pricing";
 import { comisionEfectiva } from "@/lib/ajustes";
+import { closerPorCodigo } from "@/lib/reparto";
 
 // GET /api/checkout?service=<id>
 // Ya NO exige sesión iniciada: el cliente paga directamente, Stripe le
@@ -162,7 +163,11 @@ export async function GET(request: Request) {
     .eq("service_id", service.id)
     .eq("status", "published")
     .eq("is_free", false);
+  // Enlace personal de una closer (?v=código): solo se guarda si existe y está activa.
+  const vCodigo = (searchParams.get("v") ?? "").trim().toLowerCase();
+  const closerValida = vCodigo ? await closerPorCodigo(admin, vCodigo) : null;
   const metadataComun = {
+    ...(closerValida ? { v: vCodigo } : {}),
     terms_v: TERMINOS_VERSION,
     terms_at: new Date().toISOString(),
     inicio: searchParams.get("inicio") === "1" ? "1" : "0",

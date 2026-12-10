@@ -1,3 +1,4 @@
+import { closerPorCodigo, registrarReparto } from "@/lib/reparto";
 import type { ConsentCompra } from "@/lib/consent";
 import { TEXTO_INICIO_CONTENIDO, TEXTO_INICIO_SERVICIO } from "@/lib/consent";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -37,6 +38,8 @@ export async function processPayment(params: {
   // Zona de residencia declarada por el cliente (también en las renovaciones).
   zona?: "ue" | "fuera" | null;
   comprador?: "particular" | "empresa" | null;
+  // Código de la closer que envió el enlace de pago (si lo hubo).
+  closerCodigo?: string | null;
 }) {
   const supabase = createAdminClient();
   const { serviceId, clientId, providerId, amountTotal, platformFee, stripePaymentIntentId } = params;
@@ -57,9 +60,12 @@ export async function processPayment(params: {
     }
   }
 
+  const closerId = await closerPorCodigo(supabase, params.closerCodigo);
+
   const { data: transaction, error: txError } = await supabase
     .from("transactions")
     .insert({
+      ...(closerId ? { closer_id: closerId } : {}),
       service_id: serviceId,
       client_id: clientId,
       provider_id: providerId,
@@ -87,6 +93,15 @@ export async function processPayment(params: {
     return;
   }
   if (!transaction) return;
+
+  // Registro del reparto entre beneficiarios (solo anota; no mueve dinero).
+  await registrarReparto(supabase, {
+    transactionId: transaction.id,
+    serviceId,
+    amountTotal,
+    platformFee,
+    closerId,
+  });
 
   const [
     { data: service },

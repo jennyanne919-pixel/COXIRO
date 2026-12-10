@@ -37,7 +37,7 @@ export default async function ServicioPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ paid?: string; cancelled?: string; inquiry_sent?: string; error?: string }>;
+  searchParams: Promise<{ paid?: string; cancelled?: string; inquiry_sent?: string; error?: string; v?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -415,6 +415,7 @@ export default async function ServicioPage({
               <>
                 <form method="GET" action="/api/checkout" className="grid gap-3">
                   <input type="hidden" name="service" value={service.id} />
+                  {sp.v && /^[a-z0-9-]{3,30}$/i.test(sp.v) && <input type="hidden" name="v" value={sp.v.toLowerCase()} />}
                   {provider?.fiscal_category === "mentoria" && (
                     <fieldset className="grid gap-1.5 text-xs text-cx-texto-2">
                       <legend className="mb-1">¿Cómo compras?</legend>

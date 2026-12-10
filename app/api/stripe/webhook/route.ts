@@ -177,6 +177,7 @@ export async function POST(request: Request) {
         consent: consentDesdeMeta(session.metadata as Record<string, string>),
         zona: (session.metadata as Record<string, string>).zona === "fuera" ? "fuera" : (session.metadata as Record<string, string>).zona === "ue" ? "ue" : null,
         comprador: (session.metadata as Record<string, string>).comprador === "empresa" ? "empresa" : (session.metadata as Record<string, string>).comprador === "particular" ? "particular" : null,
+        closerCodigo: (session.metadata as Record<string, string>).v ?? null,
       });
 
       break;
@@ -234,6 +235,7 @@ export async function POST(request: Request) {
         consent,
         zona: metaSub.zona === "fuera" ? "fuera" : metaSub.zona === "ue" ? "ue" : null,
         comprador: metaSub.comprador === "empresa" ? "empresa" : metaSub.comprador === "particular" ? "particular" : null,
+        closerCodigo: metaSub.v ?? null,
         stripePaymentIntentId:
           typeof invoice.payment_intent === "string"
             ? invoice.payment_intent
