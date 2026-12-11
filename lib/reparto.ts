@@ -8,7 +8,7 @@ export type LineaConfig = {
   concepto: "closer" | "fijo";
   beneficiario_id: string | null;
   porcentaje: number;
-  base: "neto_proveedor" | "base_imponible";
+  base: "neto_proveedor" | "base_imponible" | "precio_final";
 };
 
 export type LineaCalculada = {
@@ -22,6 +22,7 @@ export type LineaCalculada = {
 // Calcula el reparto en céntimos. Entradas en euros.
 //  - netoProveedor: lo que recibe el proveedor (total - retención de Coxiro).
 //  - baseImponible: total / (1 + IVA).
+//  - totalCliente: lo que paga el cliente (precio final, impuestos incluidos).
 //  - closerId: closer de la venta (null si no hay).
 // La comisión de la closer sale de la base elegida y se resta del neto; los
 // "fijos" se reparten el resto. Si los fijos suman 100, el último absorbe el
@@ -29,7 +30,10 @@ export type LineaCalculada = {
 export function calcularReparto(args: {
   netoProveedor: number;
   baseImponible: number;
+  totalCliente?: number;
   closerId: string | null;
+  // Porcentaje propio de la closer (ficha): si existe, sustituye al del servicio.
+  closerPct?: number | null;
   config: LineaConfig[];
 }): LineaCalculada[] {
   const netoC = Math.round(args.netoProveedor * 100);
@@ -39,12 +43,18 @@ export function calcularReparto(args: {
 
   const closerCfg = args.config.find((l) => l.concepto === "closer");
   if (closerCfg && args.closerId) {
-    const sobre = closerCfg.base === "base_imponible" ? baseC : netoC;
-    const imp = Math.min(Math.round((sobre * closerCfg.porcentaje) / 100), netoC);
+    const pctCloser = args.closerPct && args.closerPct > 0 ? args.closerPct : closerCfg.porcentaje;
+    const sobre =
+      closerCfg.base === "precio_final"
+        ? Math.round((args.totalCliente ?? 0) * 100)
+        : closerCfg.base === "base_imponible"
+          ? baseC
+          : netoC;
+    const imp = Math.min(Math.round((sobre * pctCloser) / 100), netoC);
     out.push({
       concepto: "closer",
       beneficiarioId: args.closerId,
-      porcentaje: closerCfg.porcentaje,
+      porcentaje: pctCloser,
       baseImporte: sobre / 100,
       importe: imp / 100,
     });
@@ -99,10 +109,18 @@ export async function registrarReparto(
       .eq("service_id", args.serviceId);
     if (!config?.length) return;
 
+    let closerPct: number | null = null;
+    if (args.closerId) {
+      const { data: c } = await admin.from("beneficiarios").select("comision_pct").eq("id", args.closerId).maybeSingle();
+      closerPct = c?.comision_pct != null ? Number(c.comision_pct) : null;
+    }
+
     const lineas = calcularReparto({
       netoProveedor: args.amountTotal - args.platformFee,
       baseImponible: args.amountTotal / (1 + IVA_PORCENTAJE / 100),
+      totalCliente: args.amountTotal,
       closerId: args.closerId,
+      closerPct,
       config: config.map((c: any) => ({ ...c, porcentaje: Number(c.porcentaje) })) as LineaConfig[],
     });
     if (!lineas.length) return;

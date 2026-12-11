@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { avisarCita } from "@/lib/agenda-avisos";
+import { liberarReparto } from "@/lib/reparto-liberar";
 
 export const dynamic = "force-dynamic";
 
@@ -63,5 +64,14 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, enviados });
+  // Aprovecha esta misma ejecución diaria para liberar las comisiones del reparto
+  // (el plan gratuito de Vercel solo permite dos procesos programados).
+  let reparto = null;
+  try {
+    reparto = await liberarReparto(admin);
+  } catch (e: any) {
+    console.error("[cron recordatorios] Error liberando el reparto:", e?.message);
+  }
+
+  return NextResponse.json({ ok: true, enviados, reparto });
 }

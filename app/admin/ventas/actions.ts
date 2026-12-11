@@ -53,7 +53,18 @@ export async function reembolsarVenta(formData: FormData) {
       transfer_group: `tx_${tx.id}`,
       limit: 10,
     });
-    tresPartes = transfers.data.length > 0;
+    // Si la venta tiene reparto con retención, el cobro se quedó en Coxiro y todavía puede no haber
+    // transferencias: no se debe pedir "reverse_transfer", que fallaría.
+    const { count: nLineas } = await supabase
+      .from("reparto_lineas")
+      .select("id", { count: "exact", head: true })
+      .eq("transaction_id", tx.id);
+    let retenido = false;
+    if ((nLineas ?? 0) > 0) {
+      const pi = await stripe.paymentIntents.retrieve(tx.stripe_payment_intent_id);
+      retenido = !pi.transfer_data?.destination;
+    }
+    tresPartes = transfers.data.length > 0 || retenido;
 
     const refund = await stripe.refunds.create(
       {

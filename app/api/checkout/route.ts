@@ -130,9 +130,15 @@ export async function GET(request: Request) {
   // application_fee aquí. El reparto real (proveedor + tercero) se hace
   // con Transfers manuales desde payment-processing.ts, tanto en el
   // primer cobro como en cada renovación si es una membresía.
-  const tieneRepartoATresPartes = !!(
-    service.secondary_transfer_account_id && service.secondary_transfer_percent
-  );
+  // También se retiene el cobro si el servicio tiene un reparto configurado en
+  // Admin → "Closers y reparto": las transferencias salen después (cron diario).
+  const { count: nRepartoServicio } = await admin
+    .from("reparto_servicio")
+    .select("id", { count: "exact", head: true })
+    .eq("service_id", service.id);
+  const tieneRepartoATresPartes =
+    !!(service.secondary_transfer_account_id && service.secondary_transfer_percent) ||
+    (nRepartoServicio ?? 0) > 0;
   console.log("[checkout] Reparto a tres partes:", tieneRepartoATresPartes);
 
   // Si el proveedor puso un numero de pagos, calculamos la fecha en
